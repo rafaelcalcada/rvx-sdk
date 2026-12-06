@@ -163,6 +163,9 @@
 #define RVX_CSR_MISA_ADDR 0x301            ///< Address of the M-mode ISA CSR.
 #define RVX_CSR_MIE_ADDR 0x304             ///< Address of the M-mode Interrupt Enable CSR.
 #define RVX_CSR_MTVEC_ADDR 0x305           ///< Address of the M-mode Trap-Vector CSR.
+#define RVX_CSR_MCOUNTEREN_ADDR 0x306      ///< Address of the M-mode Counter Enable CSR.
+#define RVX_CSR_MENVCFG_ADDR 0x30A         ///< Address of the M-mode Environment Configuration CSR (lower 32 bits).
+#define RVX_CSR_MENVCFGH_ADDR 0x31A        ///< Address of the M-mode Environment Configuration CSR (upper 32 bits).
 #define RVX_CSR_MSTATUSH_ADDR 0x310        ///< Address of the M-mode Status CSR (upper 32 bits).
 #define RVX_CSR_MSCRATCH_ADDR 0x340        ///< Address of the M-mode Scratch CSR.
 #define RVX_CSR_MEPC_ADDR 0x341            ///< Address of the M-mode Exception Program Counter CSR.
@@ -178,10 +181,16 @@
 
 /// @name Bitmasks for CSR Fields
 /// @{
-#define RVX_CSR_MSTATUSL_MIE_BITMASK (1U << 3U)  ///< Bitmask for the MIE bit in the M-mode Status CSR.
-#define RVX_CSR_MSTATUSL_MPIE_BITMASK (1U << 7U) ///< Bitmask for the MPIE bit in the M-mode Status CSR.
-#define RVX_CSR_MTVEC_MODE_BITMASK 0x00000003U   ///< Bitmask for the MODE field in the M-mode Trap-Vector CSR.
-#define RVX_CSR_MTVEC_BASE_BITMASK 0xFFFFFFFCU   ///< Bitmask for the BASE field in the M-mode Trap-Vector CSR.
+#define RVX_CSR_MSTATUSL_MIE_BITMASK (1U << 3U)   ///< Bitmask for the MIE bit in the M-mode Status CSR.
+#define RVX_CSR_MSTATUSL_MPIE_BITMASK (1U << 7U)  ///< Bitmask for the MPIE bit in the M-mode Status CSR.
+#define RVX_CSR_MSTATUSL_MPP_BITMASK (3U << 11U)  ///< Bitmask for the MPP field in the M-mode Status CSR.
+#define RVX_CSR_MSTATUSL_MPRV_BITMASK (1U << 17U) ///< Bitmask for the MPRV bit in the M-mode Status CSR.
+#define RVX_CSR_MSTATUSL_TW_BITMASK (1U << 21U)   ///< Bitmask for the TW bit in the M-mode Status CSR.
+#define RVX_CSR_MCOUNTEREN_CY_BITMASK (1U << 0U)  ///< Enable U-mode cycle counter access.
+#define RVX_CSR_MCOUNTEREN_TM_BITMASK (1U << 1U)  ///< Enable U-mode time counter access.
+#define RVX_CSR_MCOUNTEREN_IR_BITMASK (1U << 2U)  ///< Enable U-mode instructions-retired counter access.
+#define RVX_CSR_MTVEC_MODE_BITMASK 0x00000003U    ///< Bitmask for the MODE field in the M-mode Trap-Vector CSR.
+#define RVX_CSR_MTVEC_BASE_BITMASK 0xFFFFFFFCU    ///< Bitmask for the BASE field in the M-mode Trap-Vector CSR.
 /// @}
 
 #endif // __RVX_CSR_H
