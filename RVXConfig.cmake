@@ -26,6 +26,12 @@ if(NOT DEFINED RVX_ARCH)
   message(STATUS "Selected RISC-V architecture for RVX: ${RVX_ARCH}")
 endif()
 
+if(RVX_ARCH MATCHES "^rv32e")
+  set(RVX_ABI "ilp32e")
+else()
+  set(RVX_ABI "ilp32")
+endif()
+
 if(NOT DEFINED RVX_RAM_SIZE_IN_BYTES)
   set(RVX_RAM_SIZE_IN_BYTES 8192)
   message(STATUS "Using RVX_RAM_SIZE_IN_BYTES: ${RVX_RAM_SIZE_IN_BYTES} bytes (default)")
@@ -58,7 +64,7 @@ target_compile_options(rvx_sdk INTERFACE
   -fno-builtin
   -ffunction-sections
   -fdata-sections
-  -mabi=ilp32
+  "-mabi=${RVX_ABI}"
   -mno-relax
   "-march=${RVX_ARCH}"
 )
@@ -66,7 +72,7 @@ target_compile_options(rvx_sdk INTERFACE
 target_link_options(rvx_sdk INTERFACE
   -Wl,--gc-sections
   -mstrict-align
-  -mabi=ilp32
+  "-mabi=${RVX_ABI}"
   -Wl,--no-warn-rwx-segments
   -nostartfiles
   "-march=${RVX_ARCH}"
