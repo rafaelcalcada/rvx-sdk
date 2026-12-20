@@ -25,7 +25,7 @@
  *
  * ```c
  * RvxPlic *rvx_plic0_base = (RvxPlic *)0x40005000U;
- * rvx_plic_enable_source(rvx_plic0_base, 2); // Enable interrupt source 2.
+ * rvx_plic_enable_source(rvx_plic0_base, 1); // Enable interrupt source 1.
  * ```
  */
 typedef struct RVX_ALIGNED RvxPlic
@@ -44,8 +44,8 @@ typedef struct RVX_ALIGNED RvxPlic
  *
  * Example usage:
  * ```c
- * // Assign the highest priority to interrupt source 2.
- * rvx_plic_set_priority(RVX_PLIC0, 2, RVX_PLIC_MAX_PRIORITY);
+ * // Assign the highest priority to UART0.
+ * rvx_plic_set_priority(RVX_PLIC0, RVX_PLIC0_SOURCE_UART0, RVX_PLIC_MAX_PRIORITY);
  * ```
  *
  * @param plic Base address of the PLIC controller register block.
@@ -78,8 +78,8 @@ static inline uint8_t rvx_plic_get_priority(RvxPlic *plic, const uint8_t source_
  *
  * Example usage:
  * ```c
- * // Enable interrupt source 2.
- * rvx_plic_enable_source(RVX_PLIC0, 2);
+ * // Enable UART0.
+ * rvx_plic_enable_source(RVX_PLIC0, RVX_PLIC0_SOURCE_UART0);
  * ```
  *
  * @param plic Base address of the PLIC controller register block.
@@ -97,8 +97,8 @@ static inline void rvx_plic_enable_source(RvxPlic *plic, const uint8_t source_id
  *
  * Example usage:
  * ```c
- * // Disable interrupt source 2.
- * rvx_plic_disable_source(RVX_PLIC0, 2);
+ * // Disable UART0.
+ * rvx_plic_disable_source(RVX_PLIC0, RVX_PLIC0_SOURCE_UART0);
  * ```
  *
  * @param plic Base address of the PLIC controller register block.

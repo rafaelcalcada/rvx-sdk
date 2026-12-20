@@ -30,7 +30,6 @@
 #define RVX_PLIC0 ((RvxPlic *)0x40005000U)   ///< Base address of PLIC0 controller register block.
 /// @}
 
-#define RVX_PLIC0_SOURCE_UART0 1U  ///< Source ID for the UART0 interrupt.
-#define RVX_PLIC0_SOURCE_TIMER0 2U ///< Source ID for the TIMER0 interrupt.
+#define RVX_PLIC0_SOURCE_UART0 1U ///< Source ID for the UART0 interrupt.
 
 #endif // __RVX_H
