@@ -19,21 +19,25 @@
 /**
  * @brief Structure representing the PLIC controller register block.
  *
- * The fields are laid out in the same order as the hardware registers, allowing direct access through a pointer.
+ * The fields of this structure follow the memory map of the RISC-V PLIC Specification v1.0.0, allowing direct access
+ * to them through a pointer.
  *
  * For example:
  *
  * ```c
- * RvxPlic *rvx_plic0_base = (RvxPlic *)0x40005000U;
+ * RvxPlic *rvx_plic0_base = (RvxPlic *)0x0C000000U;
  * rvx_plic_enable_source(rvx_plic0_base, 1); // Enable interrupt source 1.
  * ```
  */
 typedef struct RVX_ALIGNED RvxPlic
 {
-  volatile uint32_t RVX_PLIC_PRIORITY_REG[RVX_PLIC_SOURCE_COUNT]; ///< Priority registers for each interrupt source
-  volatile uint32_t RVX_PLIC_ENABLE_REG;                          ///< Enable register
-  volatile uint32_t RVX_PLIC_PENDING_REG;                         ///< Pending register
-  volatile uint32_t RVX_PLIC_CLAIM_REG;                           ///< Claim register
+  volatile uint32_t RVX_PLIC_PRIORITY_REG[1024];           ///< 0x000000: Priority registers, indexed by source ID
+  volatile uint32_t RVX_PLIC_PENDING_REG;                  ///< 0x001000: Pending bits for sources 0-31
+  uint32_t RVX_PLIC_RESERVED0[(0x2000U - 0x1004U) / 4U];   ///< Reserved
+  volatile uint32_t RVX_PLIC_ENABLE_REG;                   ///< 0x002000: Enable bits for sources 0-31 on context 0
+  uint32_t RVX_PLIC_RESERVED1[(0x200000U - 0x2004U) / 4U]; ///< Reserved
+  volatile uint32_t RVX_PLIC_THRESHOLD_REG;                ///< 0x200000: Priority threshold for context 0
+  volatile uint32_t RVX_PLIC_CLAIM_COMPLETE_REG;           ///< 0x200004: Claim/complete register for context 0
 } RvxPlic;
 
 /**
@@ -56,7 +60,7 @@ static inline void rvx_plic_set_priority(RvxPlic *plic, const uint8_t source_id,
 {
   if (source_id < 1U || source_id > RVX_PLIC_SOURCE_COUNT || priority > RVX_PLIC_MAX_PRIORITY)
     return;
-  plic->RVX_PLIC_PRIORITY_REG[source_id - 1U] = priority;
+  plic->RVX_PLIC_PRIORITY_REG[source_id] = priority;
 }
 
 /**
@@ -70,7 +74,7 @@ static inline uint8_t rvx_plic_get_priority(RvxPlic *plic, const uint8_t source_
 {
   if (source_id < 1U || source_id > RVX_PLIC_SOURCE_COUNT)
     return 0U;
-  return (uint8_t)plic->RVX_PLIC_PRIORITY_REG[source_id - 1U];
+  return (uint8_t)plic->RVX_PLIC_PRIORITY_REG[source_id];
 }
 
 /**
@@ -89,7 +93,7 @@ static inline void rvx_plic_enable_source(RvxPlic *plic, const uint8_t source_id
 {
   if (source_id < 1U || source_id > RVX_PLIC_SOURCE_COUNT)
     return;
-  RVX_SET_BIT(plic->RVX_PLIC_ENABLE_REG, source_id - 1U);
+  RVX_SET_BIT(plic->RVX_PLIC_ENABLE_REG, source_id);
 }
 
 /**
@@ -108,7 +112,7 @@ static inline void rvx_plic_disable_source(RvxPlic *plic, const uint8_t source_i
 {
   if (source_id < 1U || source_id > RVX_PLIC_SOURCE_COUNT)
     return;
-  RVX_CLR_BIT(plic->RVX_PLIC_ENABLE_REG, source_id - 1U);
+  RVX_CLR_BIT(plic->RVX_PLIC_ENABLE_REG, source_id);
 }
 
 /**
@@ -122,11 +126,41 @@ static inline bool rvx_plic_is_source_enabled(RvxPlic *plic, const uint8_t sourc
 {
   if (source_id < 1U || source_id > RVX_PLIC_SOURCE_COUNT)
     return false;
-  return RVX_READ_BIT(plic->RVX_PLIC_ENABLE_REG, source_id - 1U);
+  return RVX_READ_BIT(plic->RVX_PLIC_ENABLE_REG, source_id);
+}
+
+/**
+ * @brief Set the priority threshold of the PLIC.
+ *
+ * The PLIC only notifies the processor of pending interrupts whose priority is greater than `threshold`. A threshold
+ * of 0 permits all sources with non-zero priority. The threshold does not affect claims.
+ *
+ * @param plic Base address of the PLIC controller register block.
+ * @param threshold Threshold value in the range 0 to `RVX_PLIC_MAX_PRIORITY`. Invalid values are ignored.
+ */
+static inline void rvx_plic_set_threshold(RvxPlic *plic, const uint8_t threshold)
+{
+  if (threshold > RVX_PLIC_MAX_PRIORITY)
+    return;
+  plic->RVX_PLIC_THRESHOLD_REG = threshold;
+}
+
+/**
+ * @brief Read the priority threshold of the PLIC.
+ *
+ * @param plic Base address of the PLIC controller register block.
+ * @return The threshold value (0-15).
+ */
+static inline uint8_t rvx_plic_get_threshold(RvxPlic *plic)
+{
+  return (uint8_t)plic->RVX_PLIC_THRESHOLD_REG;
 }
 
 /**
  * @brief Claim the interrupt source that won PLIC arbitration.
+ *
+ * Claiming atomically clears the pending bit of the returned source. Once the interrupt has been serviced, call
+ * `rvx_plic_complete_source()` with the same ID; the PLIC does not forward new requests from that source until then.
  *
  * Example usage:
  * ```c
@@ -134,6 +168,7 @@ static inline bool rvx_plic_is_source_enabled(RvxPlic *plic, const uint8_t sourc
  * if (source_id != 0U)
  * {
  *   // Handle the interrupt raised by `source_id`.
+ *   rvx_plic_complete_source(RVX_PLIC0, source_id);
  * }
  * ```
  *
@@ -142,7 +177,22 @@ static inline bool rvx_plic_is_source_enabled(RvxPlic *plic, const uint8_t sourc
  */
 static inline uint8_t rvx_plic_claim_source(RvxPlic *plic)
 {
-  return (uint8_t)(plic->RVX_PLIC_CLAIM_REG & 0x1FU);
+  return (uint8_t)(plic->RVX_PLIC_CLAIM_COMPLETE_REG & 0x1FU);
+}
+
+/**
+ * @brief Signal the completion of an interrupt previously claimed with `rvx_plic_claim_source()`.
+ *
+ * Completions for sources that are not currently enabled are silently ignored by the PLIC.
+ *
+ * @param plic Base address of the PLIC controller register block.
+ * @param source_id Interrupt source ID in the range 1 to `RVX_PLIC_SOURCE_COUNT`.
+ */
+static inline void rvx_plic_complete_source(RvxPlic *plic, const uint8_t source_id)
+{
+  if (source_id < 1U || source_id > RVX_PLIC_SOURCE_COUNT)
+    return;
+  plic->RVX_PLIC_CLAIM_COMPLETE_REG = source_id;
 }
 
 #endif // __RVX_PLIC_H
