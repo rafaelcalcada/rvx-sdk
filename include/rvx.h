@@ -27,7 +27,7 @@
 #define RVX_GPIO0 ((RvxGpio *)0x40002000U)   ///< Base address of GPIO0 controller register block.
 #define RVX_SPI0 ((RvxSpi *)0x40003000U)     ///< Base address of SPI0 controller register block.
 #define RVX_I2C0 ((RvxI2c *)0x40004000U)     ///< Base address of I2C0 controller register block.
-#define RVX_PLIC0 ((RvxPlic *)0x40005000U)   ///< Base address of PLIC0 controller register block.
+#define RVX_PLIC0 ((RvxPlic *)0x0C000000U)   ///< Base address of PLIC0 controller register block.
 /// @}
 
 #define RVX_PLIC0_SOURCE_UART0 1U ///< Source ID for the UART0 interrupt.
