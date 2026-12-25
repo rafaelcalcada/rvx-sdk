@@ -1,4 +1,4 @@
-<p align="center"><img src="https://github.com/user-attachments/assets/cbb99dc9-c2e8-4234-bad7-8bbcfa434a30" width="100"/></p>
+<p align="center"><img src="https://raw.githubusercontent.com/rafaelcalcada/rvx/main/docs/source/images/rvx_logo.png" width="100" alt="RVX"/></p>
 
 ## About the RVX SDK
 
