@@ -19,7 +19,7 @@ __attribute__((weak)) void rvx_interrupt_handler(uint32_t interrupt_cause)
     ;
 }
 
-__attribute__((weak, interrupt("machine"))) void rvx_trap_handler(void)
+__attribute__((weak, interrupt("machine"), aligned(4))) void rvx_trap_handler(void)
 {
   uint32_t mcause;
   asm volatile("csrr %0, mcause" : "=r"(mcause));
