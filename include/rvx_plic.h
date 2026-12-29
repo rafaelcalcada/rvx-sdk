@@ -41,20 +41,20 @@ typedef struct RVX_ALIGNED RvxPlic
 } RvxPlic;
 
 /**
- * @brief Set the priority of an interrupt source.
+ * @brief Assign an arbitration priority to a PLIC source.
  *
- * Valid `priority` values range from 0 to `RVX_PLIC_MAX_PRIORITY` (inclusive). A source with priority 0 never wins
- * arbitration, effectively disabling it regardless of the state of its enable bit.
+ * Higher values win. The lowest source ID breaks a tie. Priority zero excludes
+ * the source from arbitration even when enabled.
  *
- * Example usage:
- * ```c
- * // Assign the highest priority to UART0.
+ * @param[in] plic Platform-level interrupt controller, such as `RVX_PLIC0`.
+ * @param[in] source_id Source ID from 1 to 16. RVX connects UART0 to source 1.
+ * @param[in] priority Priority from 0 to `RVX_PLIC_MAX_PRIORITY` (15). Invalid IDs or priorities cause no write.
+ *
+ * @code
  * rvx_plic_set_priority(RVX_PLIC0, RVX_PLIC0_SOURCE_UART0, RVX_PLIC_MAX_PRIORITY);
- * ```
+ * @endcode
  *
- * @param plic Base address of the PLIC controller register block.
- * @param source_id Interrupt source ID in the range 1 to `RVX_PLIC_SOURCE_COUNT`.
- * @param priority Priority value in the range 0 to `RVX_PLIC_MAX_PRIORITY`. Invalid values are ignored.
+ * @see rvx_plic_get_priority, rvx_plic_set_threshold
  */
 static inline void rvx_plic_set_priority(RvxPlic *plic, const uint8_t source_id, const uint8_t priority)
 {
@@ -64,11 +64,17 @@ static inline void rvx_plic_set_priority(RvxPlic *plic, const uint8_t source_id,
 }
 
 /**
- * @brief Read the priority currently assigned to an interrupt source.
+ * @brief Read a PLIC source's arbitration priority.
  *
- * @param plic Base address of the PLIC controller register block.
- * @param source_id Interrupt source ID in the range 1 to `RVX_PLIC_SOURCE_COUNT`.
- * @return The priority value (0-15) currently assigned to the source.
+ * @param[in] plic Platform-level interrupt controller, such as `RVX_PLIC0`.
+ * @param[in] source_id Source ID from 1 to 16. RVX connects UART0 to source 1.
+ * @return Priority from 0 to 15, or zero for an invalid ID.
+ *
+ * @code
+ * uint8_t priority = rvx_plic_get_priority(RVX_PLIC0, RVX_PLIC0_SOURCE_UART0);
+ * @endcode
+ *
+ * @see rvx_plic_set_priority
  */
 static inline uint8_t rvx_plic_get_priority(RvxPlic *plic, const uint8_t source_id)
 {
@@ -78,16 +84,19 @@ static inline uint8_t rvx_plic_get_priority(RvxPlic *plic, const uint8_t source_
 }
 
 /**
- * @brief Enable interrupt requests from a specific source.
+ * @brief Enable a source for PLIC arbitration.
  *
- * Example usage:
- * ```c
- * // Enable UART0.
+ * A pending request signals the core only when its priority exceeds the threshold.
+ * The SDK updates the enable register with a read followed by a write.
+ *
+ * @param[in] plic Platform-level interrupt controller, such as `RVX_PLIC0`.
+ * @param[in] source_id Source ID from 1 to 16. RVX connects UART0 to source 1. Invalid IDs cause no write.
+ *
+ * @code
  * rvx_plic_enable_source(RVX_PLIC0, RVX_PLIC0_SOURCE_UART0);
- * ```
+ * @endcode
  *
- * @param plic Base address of the PLIC controller register block.
- * @param source_id Interrupt source ID in the range 1 to `RVX_PLIC_SOURCE_COUNT`.
+ * @see rvx_plic_disable_source, rvx_plic_set_priority, rvx_plic_is_source_enabled
  */
 static inline void rvx_plic_enable_source(RvxPlic *plic, const uint8_t source_id)
 {
@@ -97,16 +106,19 @@ static inline void rvx_plic_enable_source(RvxPlic *plic, const uint8_t source_id
 }
 
 /**
- * @brief Disable interrupt requests from a specific source.
+ * @brief Exclude a source from PLIC arbitration.
  *
- * Example usage:
- * ```c
- * // Disable UART0.
+ * Complete any outstanding claim first. Disabling a source leaves its pending bit intact.
+ * The SDK updates the enable register with a read followed by a write.
+ *
+ * @param[in] plic Platform-level interrupt controller, such as `RVX_PLIC0`.
+ * @param[in] source_id Source ID from 1 to 16. RVX connects UART0 to source 1. Invalid IDs cause no write.
+ *
+ * @code
  * rvx_plic_disable_source(RVX_PLIC0, RVX_PLIC0_SOURCE_UART0);
- * ```
+ * @endcode
  *
- * @param plic Base address of the PLIC controller register block.
- * @param source_id Interrupt source ID in the range 1 to `RVX_PLIC_SOURCE_COUNT`.
+ * @see rvx_plic_enable_source, rvx_plic_set_priority, rvx_plic_is_source_enabled
  */
 static inline void rvx_plic_disable_source(RvxPlic *plic, const uint8_t source_id)
 {
@@ -116,11 +128,17 @@ static inline void rvx_plic_disable_source(RvxPlic *plic, const uint8_t source_i
 }
 
 /**
- * @brief Return `true` if a specific interrupt source is enabled, or `false` otherwise.
+ * @brief Check the PLIC enable bit for one source.
  *
- * @param plic Base address of the PLIC controller register block.
- * @param source_id Interrupt source ID in the range 1 to `RVX_PLIC_SOURCE_COUNT`.
- * @return `true` if the source is enabled, `false` otherwise.
+ * @param[in] plic Platform-level interrupt controller, such as `RVX_PLIC0`.
+ * @param[in] source_id Source ID from 1 to 16. RVX connects UART0 to source 1.
+ * @return `true` if enabled, or `false` if disabled or the ID is invalid. The check ignores priority and threshold.
+ *
+ * @code
+ * bool enabled = rvx_plic_is_source_enabled(RVX_PLIC0, RVX_PLIC0_SOURCE_UART0);
+ * @endcode
+ *
+ * @see rvx_plic_enable_source, rvx_plic_disable_source
  */
 static inline bool rvx_plic_is_source_enabled(RvxPlic *plic, const uint8_t source_id)
 {
@@ -130,13 +148,20 @@ static inline bool rvx_plic_is_source_enabled(RvxPlic *plic, const uint8_t sourc
 }
 
 /**
- * @brief Set the priority threshold of the PLIC.
+ * @brief Set the PLIC priority threshold for external interrupt notifications.
  *
- * The PLIC only notifies the processor of pending interrupts whose priority is greater than `threshold`. A threshold
- * of 0 permits all sources with non-zero priority. The threshold does not affect claims.
+ * Only enabled pending sources with priority strictly above the threshold can
+ * signal the core. The threshold has no effect on claims.
  *
- * @param plic Base address of the PLIC controller register block.
- * @param threshold Threshold value in the range 0 to `RVX_PLIC_MAX_PRIORITY`. Invalid values are ignored.
+ * @param[in] plic Platform-level interrupt controller, such as `RVX_PLIC0`.
+ * @param[in] threshold Value from 0 to 15. Larger values leave the threshold unchanged.
+ *
+ * @code
+ * // Allow notifications for all nonzero priorities.
+ * rvx_plic_set_threshold(RVX_PLIC0, 0U);
+ * @endcode
+ *
+ * @see rvx_plic_get_threshold, rvx_plic_claim_source
  */
 static inline void rvx_plic_set_threshold(RvxPlic *plic, const uint8_t threshold)
 {
@@ -146,10 +171,16 @@ static inline void rvx_plic_set_threshold(RvxPlic *plic, const uint8_t threshold
 }
 
 /**
- * @brief Read the priority threshold of the PLIC.
+ * @brief Read the priority threshold for PLIC notifications.
  *
- * @param plic Base address of the PLIC controller register block.
- * @return The threshold value (0-15).
+ * @param[in] plic Platform-level interrupt controller, such as `RVX_PLIC0`.
+ * @return The current threshold from 0 to 15. The reset value is zero.
+ *
+ * @code
+ * uint8_t threshold = rvx_plic_get_threshold(RVX_PLIC0);
+ * @endcode
+ *
+ * @see rvx_plic_set_threshold
  */
 static inline uint8_t rvx_plic_get_threshold(RvxPlic *plic)
 {
@@ -157,23 +188,26 @@ static inline uint8_t rvx_plic_get_threshold(RvxPlic *plic)
 }
 
 /**
- * @brief Claim the interrupt source that won PLIC arbitration.
+ * @brief Claim the highest-priority enabled pending source and clear its pending bit.
  *
- * Claiming atomically clears the pending bit of the returned source. Once the interrupt has been serviced, call
- * `rvx_plic_complete_source()` with the same ID; the PLIC does not forward new requests from that source until then.
+ * Claims ignore the threshold and exclude priority zero. The lowest source ID wins a tie.
  *
- * Example usage:
- * ```c
- * const uint8_t source_id = rvx_plic_claim_source(RVX_PLIC0);
- * if (source_id != 0U)
+ * @param[in] plic Platform-level interrupt controller, such as `RVX_PLIC0`.
+ * @return Source ID from 1 to 16, or zero if no source qualifies.
+ * @post Service the device and complete the same nonzero ID before the PLIC can forward another request from it.
+ *
+ * @code
+ * uint8_t id = rvx_plic_claim_source(RVX_PLIC0);
+ * if (id == RVX_PLIC0_SOURCE_UART0 && rvx_uart_rx_ready(RVX_UART0))
  * {
- *   // Handle the interrupt raised by `source_id`.
- *   rvx_plic_complete_source(RVX_PLIC0, source_id);
+ *   uint8_t byte = rvx_uart_read(RVX_UART0);
+ *   // Process the received byte.
  * }
- * ```
+ * if (id != 0U)
+ *   rvx_plic_complete_source(RVX_PLIC0, id);
+ * @endcode
  *
- * @param plic Base address of the PLIC controller register block.
- * @return The winning source ID (1-16), or 0 if no enabled source is pending.
+ * @see rvx_plic_complete_source, rvx_plic_enable_source
  */
 static inline uint8_t rvx_plic_claim_source(RvxPlic *plic)
 {
@@ -181,12 +215,19 @@ static inline uint8_t rvx_plic_claim_source(RvxPlic *plic)
 }
 
 /**
- * @brief Signal the completion of an interrupt previously claimed with `rvx_plic_claim_source()`.
+ * @brief Allow the PLIC to forward another request from a claimed source.
  *
- * Completions for sources that are not currently enabled are silently ignored by the PLIC.
+ * @param[in] plic Platform-level interrupt controller, such as `RVX_PLIC0`.
+ * @param[in] source_id ID returned by rvx_plic_claim_source(), from 1 to 16. Invalid or disabled IDs are ignored.
+ * @pre Clear the device's interrupt condition first.
+ * A source that stays asserted can immediately request service again.
  *
- * @param plic Base address of the PLIC controller register block.
- * @param source_id Interrupt source ID in the range 1 to `RVX_PLIC_SOURCE_COUNT`.
+ * @code
+ * // After claiming and servicing UART0, while the source is still enabled.
+ * rvx_plic_complete_source(RVX_PLIC0, RVX_PLIC0_SOURCE_UART0);
+ * @endcode
+ *
+ * @see rvx_plic_claim_source, rvx_uart_read
  */
 static inline void rvx_plic_complete_source(RvxPlic *plic, const uint8_t source_id)
 {

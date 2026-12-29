@@ -13,16 +13,20 @@
 #include "rvx_plic.h"
 
 /**
- * @brief Enable all M-mode interrupts (external, timer, and software).
+ * @brief Enable machine external, timer and software interrupts.
  *
- * A call to this function also sets the global M-mode interrupt enable bit in the MSTATUSL CSR.
+ * Set the three enable bits in `mie` and the global enable bit in `mstatus`.
+ * External sources also need a PLIC enable and a priority above the threshold.
  *
- * Example usage:
- * ```c
- * // Enable all M-mode interrupts
+ * @pre Run in machine mode and install a trap handler first. A pending interrupt can fire immediately.
+ *
+ * @code
+ * rvx_plic_set_priority(RVX_PLIC0, RVX_PLIC0_SOURCE_UART0, 1U);
+ * rvx_plic_enable_source(RVX_PLIC0, RVX_PLIC0_SOURCE_UART0);
  * rvx_interrupt_enable_m();
- * ```
+ * @endcode
  *
+ * @see rvx_interrupt_disable_m, rvx_init
  */
 static inline void rvx_interrupt_enable_m()
 {
@@ -31,15 +35,19 @@ static inline void rvx_interrupt_enable_m()
 }
 
 /**
- * @brief Disable all M-mode interrupts (external, timer, and software).
+ * @brief Disable machine external, timer and software interrupts.
  *
- * A call to this function also clears the global M-mode interrupt enable bit in the MSTATUSL CSR.
+ * Clear the three enable bits in `mie` and the global enable bit in `mstatus`.
+ * Pending requests and PLIC configuration remain intact.
  *
- * Example usage:
- * ```c
- * // Disable all M-mode interrupts
+ * @pre Run in machine mode.
+ * @note The SDK does not save the previous interrupt mask. Enabling interrupts again enables all three classes.
+ *
+ * @code
  * rvx_interrupt_disable_m();
- * ```
+ * @endcode
+ *
+ * @see rvx_interrupt_enable_m
  */
 static inline void rvx_interrupt_disable_m()
 {

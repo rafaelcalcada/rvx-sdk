@@ -36,26 +36,20 @@ typedef struct RVX_ALIGNED RvxUart
 } RvxUart;
 
 /**
- * @brief Set the UART controller clock divider, which determines the baud rate of the UART.
+ * @brief Set the number of system clock cycles per UART bit.
  *
- * The UART baud rate will be equal to the RVX clock frequency divided by the clock divider:
+ * The baud rate equals the system clock frequency in Hz divided by `clock_divider`.
  *
- * `uart_baud_rate = rvx_clock_frequency / clock_divider`
+ * @param[in] uart UART controller, such as `RVX_UART0`.
+ * @param[in] clock_divider Cycles per bit, from 1 to `UINT32_MAX`. Zero leaves the divider unchanged.
+ * @note The UART resets with a zero divider and cannot send or receive until configured.
  *
- * The `clock_divider` value must be non-zero. A value of zero will be ignored without error.
+ * @code
+ * // 12 MHz / 1250 = 9600 baud.
+ * rvx_uart_set_clock_divider(RVX_UART0, 1250U);
+ * @endcode
  *
- * Example usage:
- * ```c
- * // RVX initialization (adjust the clock frequency as needed)
- * const RvxSetup rvx_setup = {.clock_frequency = 12000000U, .trap_handler = RVX_DEFAULT_TRAP_HANDLER};
- * rvx_init(&rvx_setup);
- *
- * // Set the UART clock divider to configure the baud rate to 9600 bps (12000000 / 1250 = 9600).
- * rvx_uart_set_clock_divider(RVX_UART0, 1250);
- * ```
- *
- * @param uart Base address of the UART controller register block.
- * @param clock_divider The clock divider value (must be non-zero).
+ * @see rvx_uart_set_baud_rate
  */
 static inline void rvx_uart_set_clock_divider(RvxUart *uart, uint32_t clock_divider)
 {
@@ -65,30 +59,24 @@ static inline void rvx_uart_set_clock_divider(RvxUart *uart, uint32_t clock_divi
 }
 
 /**
- * @brief Set the UART baud rate to the achievable rate closest to the requested rate.
+ * @brief Configure the UART for the closest available baud rate.
  *
- * This function calculates the clock divider value needed to achieve the requested baud rate as closely as possible and
- * sets it in the UART controller. Because the UART controller uses an integer clock divider, only baud rates that
- * divide the RVX clock frequency exactly (without remainder) can be achieved. When the exact rate cannot be achieved,
- * the closest achievable rate is selected.
+ * The SDK selects an integer divider. Divide the system clock frequency in Hz
+ * by the returned divider to calculate the actual baud rate.
  *
- * RVX must be initialized by calling `rvx_init()` before using this function, so that the RVX clock frequency is known.
+ * @param[in] uart UART controller, such as `RVX_UART0`.
+ * @param[in] requested_baud_rate Desired baud rate, from 1 up to the system clock frequency in Hz.
+ * @return The selected divider, or zero if the clock frequency is unset or the request is out of range.
+ * An invalid request leaves the previous divider unchanged.
+ * @pre Run in machine mode and record the system clock frequency with rvx_init() first.
  *
- * The value of `requested_baud_rate` must be between 1 and the RVX clock frequency, inclusive. Invalid values are
- * ignored without error and leave the UART baud rate unchanged.
+ * @code
+ * const RvxSetup setup = {.clock_frequency = 12000000U};
+ * rvx_init(&setup);
+ * uint32_t divider = rvx_uart_set_baud_rate(RVX_UART0, 9600U);
+ * @endcode
  *
- * @return The calculated clock divider value used for setting the baud rate, or `0` if the requested baud rate is
- * invalid or RVX is not initialized. The returned value can be used to calculate the actual baud rate achieved through
- * the formula: `rvx_clock_frequency / returned_value`.
- *
- * Example usage:
- * ```c
- * // Configure UART0 to 9600 bps or as close as possible to this rate.
- * rvx_uart_set_baud_rate(RVX_UART0, 9600U);
- * ```
- *
- * @param uart Base address of the UART controller register block.
- * @param requested_baud_rate Requested baud rate in Hz (must be between 1 and the RVX clock frequency, inclusive).
+ * @see rvx_uart_set_clock_divider, rvx_uart_print
  */
 static inline uint32_t rvx_uart_set_baud_rate(RvxUart *uart, uint32_t requested_baud_rate)
 {
@@ -114,18 +102,17 @@ static inline uint32_t rvx_uart_set_baud_rate(RvxUart *uart, uint32_t requested_
 }
 
 /**
- * @brief Return `true` if the UART is ready to transmit a new byte, or `false` otherwise.
+ * @brief Check whether the UART can accept another byte without waiting.
  *
- * Example usage:
+ * @param[in] uart UART controller, such as `RVX_UART0`.
+ * @return `true` when the transmitter is idle and the baud divider is nonzero, otherwise `false`.
  *
- * ```c
- * // Wait until the UART is ready to transmit a new byte, then send it.
- * while (!rvx_uart_tx_ready(RVX_UART0));
- * rvx_uart_write(RVX_UART0, 0x55);
- * ```
+ * @code
+ * if (rvx_uart_tx_ready(RVX_UART0))
+ *   rvx_uart_write(RVX_UART0, 0x55U);
+ * @endcode
  *
- * @param uart Base address of the UART controller register block.
- * @return `true` if the UART is ready to send data, `false` otherwise.
+ * @see rvx_uart_write, rvx_uart_set_baud_rate
  */
 static inline bool rvx_uart_tx_ready(RvxUart *uart)
 {
@@ -133,18 +120,21 @@ static inline bool rvx_uart_tx_ready(RvxUart *uart)
 }
 
 /**
- * @brief Return `true` if the UART has received a new byte, or `false` otherwise.
+ * @brief Check for an unread UART byte without clearing the receive interrupt.
  *
- * Example usage:
+ * @param[in] uart UART controller, such as `RVX_UART0`.
+ * @return `true` when a byte is waiting for a read, otherwise `false`.
+ * @note The receiver waits for software to read the byte before accepting another.
  *
- * ```c
- * // Wait until a new byte is received, then read it.
- * while (!rvx_uart_rx_ready(RVX_UART0));
- * uint8_t rx_data = rvx_uart_read(RVX_UART0);
- * ```
+ * @code
+ * if (rvx_uart_rx_ready(RVX_UART0))
+ * {
+ *   uint8_t byte = rvx_uart_read(RVX_UART0);
+ *   // Process the byte here.
+ * }
+ * @endcode
  *
- * @param uart Base address of the UART controller register block.
- * @return `true` if the UART has received a new byte, `false` otherwise.
+ * @see rvx_uart_read
  */
 static inline bool rvx_uart_rx_ready(RvxUart *uart)
 {
@@ -152,23 +142,22 @@ static inline bool rvx_uart_rx_ready(RvxUart *uart)
 }
 
 /**
- * @brief Read the last byte received by the UART and clear the UART interrupt.
+ * @brief Read the last received byte and clear the UART receive interrupt.
  *
- * To check if a new byte has been received before calling this function, use `rvx_uart_rx_ready()`.
+ * The read returns immediately and clears the receive-ready flag. The byte
+ * remains in the data register until another byte arrives.
  *
- * If this function is called before any data has been received, `0x00` is returned.
+ * @param[in] uart UART controller, such as `RVX_UART0`.
+ * @return The last byte received, or zero before the first byte arrives.
+ * @note Check rvx_uart_rx_ready() to distinguish a new zero byte from an empty receiver.
  *
- * This function is non-blocking and the read is non-destructive (does not remove the byte from the buffer).
- *
- * Example usage:
- * ```c
- * // Wait until a new byte is received, then read it.
- * while (!rvx_uart_rx_ready(RVX_UART0));
+ * @code
+ * while (!rvx_uart_rx_ready(RVX_UART0))
+ *   ;
  * uint8_t rx_data = rvx_uart_read(RVX_UART0);
- * ```
+ * @endcode
  *
- * @param uart Base address of the UART controller register block.
- * @return The last byte received by the UART controller, or `0x00` if called before any data has been received.
+ * @see rvx_uart_rx_ready, rvx_plic_complete_source
  */
 static inline uint8_t rvx_uart_read(RvxUart *uart)
 {
@@ -176,25 +165,19 @@ static inline uint8_t rvx_uart_read(RvxUart *uart)
 }
 
 /**
- * @brief Write a byte to the UART for transmission.
+ * @brief Start transmitting one UART byte and return immediately.
  *
- * To check if the UART is ready to transmit before calling this function, use `rvx_uart_tx_ready()`.
+ * @param[in] uart UART controller, such as `RVX_UART0`.
+ * @param[in] tx_data Byte to transmit.
+ * @warning The UART ignores writes while busy or while its baud divider is zero.
  *
- * This function is non-blocking.
+ * @code
+ * while (!rvx_uart_tx_ready(RVX_UART0))
+ *   ;
+ * rvx_uart_write(RVX_UART0, 0x55U);
+ * @endcode
  *
- * If this function is called before the UART is ready to transmit, the byte may be
- * lost.
- *
- * Example usage:
- *
- * ```c
- * // Wait until the UART is ready to transmit, then send a byte.
- * while (!rvx_uart_tx_ready(RVX_UART0));
- * rvx_uart_write(RVX_UART0, 0x55);
- * ```
- *
- * @param uart Base address of the UART controller register block.
- * @param tx_data The byte to write (`uint8_t`).
+ * @see rvx_uart_tx_ready, rvx_uart_print
  */
 static inline void rvx_uart_write(RvxUart *uart, uint8_t tx_data)
 {
@@ -202,23 +185,23 @@ static inline void rvx_uart_write(RvxUart *uart, uint8_t tx_data)
 }
 
 /**
- * @brief Print a null-terminated string over the UART.
+ * @brief Send a null-terminated string over the UART.
  *
- * The string is transmitted as-is. No newline or other characters are appended
- * to the end of the string.
+ * The UART sends each byte up to the first null character, without appending
+ * a newline. The call waits for the transmitter before each byte and after the last byte.
  *
- * This function will block until the UART has transmitted the entire string.
+ * @param[in] uart UART controller, such as `RVX_UART0`.
+ * @param[in] str Null-terminated string to transmit.
+ * @warning Polling has no timeout. Set a nonzero baud divider first or the call waits indefinitely.
  *
- * Example usage:
+ * @code
+ * const RvxSetup setup = {.clock_frequency = 12000000U};
+ * rvx_init(&setup);
+ * rvx_uart_set_baud_rate(RVX_UART0, 9600U);
+ * rvx_uart_print(RVX_UART0, "Hello World, RVX!\n");
+ * @endcode
  *
- * ```c
- * // Send "Hello, UART!" over UART0.
- * // The call below will block until the entire string is transmitted.
- * rvx_uart_print(RVX_UART0, "Hello, UART!");
- * ```
- *
- * @param uart Base address of the UART controller register block.
- * @param str Pointer to the null-terminated C string to transmit.
+ * @see rvx_uart_set_baud_rate, rvx_uart_write
  */
 static inline void rvx_uart_print(RvxUart *uart, const char *str)
 {

@@ -32,16 +32,17 @@ typedef struct RVX_ALIGNED RvxTimer
 } RvxTimer;
 
 /**
- * @brief Start the timer counter, incrementing on every clock rising edge.
+ * @brief Start or resume counting system clock cycles.
  *
- * Example usage:
+ * The counter advances once per cycle from its current value. Counting is enabled after reset.
  *
- * ```c
- * // Start the TIMER0 counter.
+ * @param[in] timer Timer controller, such as `RVX_TIMER0`.
+ *
+ * @code
  * rvx_timer_start_counter(RVX_TIMER0);
- * ```
+ * @endcode
  *
- * @param timer Base address of the Timer controller register block.
+ * @see rvx_timer_stop_counter
  */
 static inline void rvx_timer_start_counter(RvxTimer *timer)
 {
@@ -49,16 +50,17 @@ static inline void rvx_timer_start_counter(RvxTimer *timer)
 }
 
 /**
- * @brief Stop the timer counter.
+ * @brief Pause the timer without clearing the count.
  *
- * Example usage:
+ * The comparison remains active. Stopping the timer alone cannot clear an asserted timer interrupt.
  *
- * ```c
- * // Stop the TIMER0 counter.
+ * @param[in] timer Timer controller, such as `RVX_TIMER0`.
+ *
+ * @code
  * rvx_timer_stop_counter(RVX_TIMER0);
- * ```
+ * @endcode
  *
- * @param timer Base address of the Timer controller register block.
+ * @see rvx_timer_start_counter
  */
 static inline void rvx_timer_stop_counter(RvxTimer *timer)
 {
@@ -66,17 +68,16 @@ static inline void rvx_timer_stop_counter(RvxTimer *timer)
 }
 
 /**
- * @brief Return `true` if the timer counter is running (counting), or `false` otherwise.
+ * @brief Check whether the timer counter is enabled.
  *
- * Example usage:
+ * @param[in] timer Timer controller, such as `RVX_TIMER0`.
+ * @return `true` while counting is enabled, otherwise `false`.
  *
- * ```c
- * // Check whether the TIMER0 counter is running.
- * bool timer_is_running = rvx_timer_is_counting(RVX_TIMER0);
- * ```
+ * @code
+ * bool running = rvx_timer_is_counting(RVX_TIMER0);
+ * @endcode
  *
- * @param timer Base address of the Timer controller register block.
- * @return `true` if the timer counter is running (counting), `false` otherwise.
+ * @see rvx_timer_start_counter
  */
 static inline bool rvx_timer_is_counting(RvxTimer *timer)
 {
@@ -84,19 +85,19 @@ static inline bool rvx_timer_is_counting(RvxTimer *timer)
 }
 
 /**
- * @brief Set the timer counter to a new 64-bit value.
+ * @brief Set the timer count in system clock cycles.
  *
- * The timer counter can be updated irrespective of whether the timer is currently running or stopped.
+ * The SDK updates the counter in separate writes. Stop counting first if the value must remain fixed.
  *
- * Example usage:
+ * @param[in] timer Timer controller, such as `RVX_TIMER0`.
+ * @param[in] counter_value New count. A count at or above the compare value requests a timer interrupt.
  *
- * ```c
- * // Set the TIMER0 counter to one million.
+ * @code
+ * rvx_timer_stop_counter(RVX_TIMER0);
  * rvx_timer_set_counter(RVX_TIMER0, 1000000U);
- * ```
+ * @endcode
  *
- * @param timer Base address of the Timer controller register block.
- * @param counter_value 64-bit value to assign to the timer counter.
+ * @see rvx_timer_get_counter
  */
 static inline void rvx_timer_set_counter(RvxTimer *timer, uint64_t counter_value)
 {
@@ -106,18 +107,18 @@ static inline void rvx_timer_set_counter(RvxTimer *timer, uint64_t counter_value
 }
 
 /**
- * @brief Reset the timer counter to zero.
+ * @brief Reset the timer count to zero.
  *
- * The timer counter can be reset irrespective of whether the timer is currently running or stopped.
+ * The enable and compare registers stay unchanged. A running timer continues counting after the reset.
  *
- * Example usage:
+ * @param[in] timer Timer controller, such as `RVX_TIMER0`.
+ * @note Resetting the count clears the interrupt condition only if the compare value is greater than zero.
  *
- * ```c
- * // Reset the TIMER0 counter to zero.
+ * @code
  * rvx_timer_reset_counter(RVX_TIMER0);
- * ```
+ * @endcode
  *
- * @param timer Base address of the Timer controller register block.
+ * @see rvx_timer_set_counter
  */
 static inline void rvx_timer_reset_counter(RvxTimer *timer)
 {
@@ -125,19 +126,18 @@ static inline void rvx_timer_reset_counter(RvxTimer *timer)
 }
 
 /**
- * @brief Read the current value of the timer counter.
+ * @brief Read the timer count without stopping the counter.
  *
- * The timer counter can be read irrespective of whether the timer is currently running or stopped.
+ * The SDK retries if the upper word changes while reading the lower word.
  *
- * Example usage:
+ * @param[in] timer Timer controller, such as `RVX_TIMER0`.
+ * @return Current 64-bit count in system clock cycles.
  *
- * ```c
- * // Read the current TIMER0 counter value.
- * uint64_t counter_value = rvx_timer_get_counter(RVX_TIMER0);
- * ```
+ * @code
+ * uint64_t ticks = rvx_timer_get_counter(RVX_TIMER0);
+ * @endcode
  *
- * @param timer Base address of the Timer controller register block.
- * @return 64-bit value representing the current timer count.
+ * @see rvx_timer_set_counter
  */
 static inline uint64_t rvx_timer_get_counter(RvxTimer *timer)
 {
@@ -152,20 +152,25 @@ static inline uint64_t rvx_timer_get_counter(RvxTimer *timer)
 }
 
 /**
- * @brief Set the timer compare register to a new 64-bit value.
+ * @brief Set the timer interrupt threshold.
  *
- * A timer interrupt is triggered when the timer counter is equal to or greater than the
- * compare register.
+ * The timer requests an interrupt while the count is greater than or equal to this value.
+ * The request goes directly to the core, bypassing the PLIC.
  *
- * Example usage:
+ * @param[in] timer Timer controller, such as `RVX_TIMER0`.
+ * @param[in] compare_value Absolute counter threshold in clock cycles. Zero keeps the interrupt asserted.
+ * @note Install a handler before enabling interrupts.
+ * Move the threshold ahead of the count or reset the count to rearm.
  *
- * ```c
- * // Trigger the timer interrupt when TIMER0 reaches twelve million clock cycles.
+ * @code
+ * // Request an interrupt after one second at 12 MHz.
+ * rvx_timer_stop_counter(RVX_TIMER0);
+ * rvx_timer_reset_counter(RVX_TIMER0);
  * rvx_timer_set_compare(RVX_TIMER0, 12000000U);
- * ```
+ * rvx_timer_start_counter(RVX_TIMER0);
+ * @endcode
  *
- * @param timer Base address of the Timer controller register block.
- * @param compare_value 64-bit value to assign to the compare register.
+ * @see rvx_timer_get_compare, rvx_interrupt_enable_m
  */
 static inline void rvx_timer_set_compare(RvxTimer *timer, uint64_t compare_value)
 {
@@ -175,17 +180,18 @@ static inline void rvx_timer_set_compare(RvxTimer *timer, uint64_t compare_value
 }
 
 /**
- * @brief Read the current value of the timer compare register.
+ * @brief Read the timer interrupt threshold.
  *
- * Example usage:
+ * The SDK reads two words. Avoid concurrent changes to the compare value during this call.
  *
- * ```c
- * // Read the TIMER0 compare value.
- * uint64_t compare_value = rvx_timer_get_compare(RVX_TIMER0);
- * ```
+ * @param[in] timer Timer controller, such as `RVX_TIMER0`.
+ * @return Absolute threshold in clock cycles. The reset value is `UINT64_MAX`.
  *
- * @param timer Base address of the Timer controller register block.
- * @return 64-bit value representing the current timer compare value.
+ * @code
+ * uint64_t threshold = rvx_timer_get_compare(RVX_TIMER0);
+ * @endcode
+ *
+ * @see rvx_timer_set_compare
  */
 static inline uint64_t rvx_timer_get_compare(RvxTimer *timer)
 {

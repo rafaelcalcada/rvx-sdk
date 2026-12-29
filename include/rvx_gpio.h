@@ -47,20 +47,21 @@ typedef struct RVX_ALIGNED RvxGpio
 } RvxGpio;
 
 /**
- * @brief Set the direction (input/output) of the GPIO pin specified by `pin_index`.
+ * @brief Configure a GPIO pin as an input or output.
  *
- * Valid values for `pin_direction` are `RVX_GPIO_INPUT` and `RVX_GPIO_OUTPUT`.
+ * Enabling the output drives the value already in the output latch.
+ * The SDK reads and updates the port's output-enable register.
  *
- * Example usage:
- * ```c
- * // Configure pin 0 as output and pin 1 as input.
+ * @param[in] gpio GPIO controller, such as `RVX_GPIO0`.
+ * @param[in] pin_index Zero-based pin number from 0 to 31. Writes outside the configured GPIO width have no effect.
+ * @param[in] pin_direction `RVX_GPIO_INPUT` or `RVX_GPIO_OUTPUT`. Other values leave the direction unchanged.
+ * @note Coordinate changes to the direction register with interrupt handlers that modify the same port.
+ *
+ * @code
  * rvx_gpio_pin_direction(RVX_GPIO0, 0, RVX_GPIO_OUTPUT);
- * rvx_gpio_pin_direction(RVX_GPIO0, 1, RVX_GPIO_INPUT);
- * ```
+ * @endcode
  *
- * @param gpio Base address of the GPIO controller register block.
- * @param pin_index GPIO pin index in the range 0 to 31.
- * @param pin_direction Desired pin direction as `RvxGpioPinDirection` (`RVX_GPIO_INPUT` or `RVX_GPIO_OUTPUT`).
+ * @see rvx_gpio_port_direction, rvx_gpio_pin_write
  */
 static inline void rvx_gpio_pin_direction(RvxGpio *gpio, const uint8_t pin_index, RvxGpioPinDirection pin_direction)
 {
@@ -78,20 +79,20 @@ static inline void rvx_gpio_pin_direction(RvxGpio *gpio, const uint8_t pin_index
 }
 
 /**
- * @brief Drive a GPIO output pin to high logic level (boolean true).
+ * @brief Drive one GPIO output high.
  *
- * If `pin_index` is configured as input, the internal output latch is updated but the pin logic level remains
- * unaffected.
+ * Only the selected latch changes. For an input, the new value takes effect
+ * on the pin when software enables the output.
  *
- * Example usage:
- * ```c
- * // Configure pin 0 as output and set it to high logic level.
+ * @param[in] gpio GPIO controller, such as `RVX_GPIO0`.
+ * @param[in] pin_index Zero-based pin number from 0 to 31. Writes outside the configured GPIO width have no effect.
+ *
+ * @code
  * rvx_gpio_pin_direction(RVX_GPIO0, 0, RVX_GPIO_OUTPUT);
  * rvx_gpio_pin_set(RVX_GPIO0, 0);
- * ```
+ * @endcode
  *
- * @param gpio Base address of the GPIO controller register block.
- * @param pin_index GPIO pin index in the range 0 to 31.
+ * @see rvx_gpio_pin_direction, rvx_gpio_pin_clear
  */
 static inline void rvx_gpio_pin_set(RvxGpio *gpio, const uint8_t pin_index)
 {
@@ -102,20 +103,20 @@ static inline void rvx_gpio_pin_set(RvxGpio *gpio, const uint8_t pin_index)
 }
 
 /**
- * @brief Drive a GPIO output pin to low logic level (boolean false).
+ * @brief Drive one GPIO output low.
  *
- * If `pin_index` is configured as input, the internal output latch is updated but the pin logic level remains
- * unaffected.
+ * Only the selected latch changes. For an input, the new value takes effect
+ * on the pin when software enables the output.
  *
- * Example usage:
- * ```c
- * // Configure pin 0 as output and set it to low logic level.
+ * @param[in] gpio GPIO controller, such as `RVX_GPIO0`.
+ * @param[in] pin_index Zero-based pin number from 0 to 31. Writes outside the configured GPIO width have no effect.
+ *
+ * @code
  * rvx_gpio_pin_direction(RVX_GPIO0, 0, RVX_GPIO_OUTPUT);
  * rvx_gpio_pin_clear(RVX_GPIO0, 0);
- * ```
+ * @endcode
  *
- * @param gpio Base address of the GPIO controller register block.
- * @param pin_index GPIO pin index in the range 0 to 31.
+ * @see rvx_gpio_pin_direction, rvx_gpio_pin_set
  */
 static inline void rvx_gpio_pin_clear(RvxGpio *gpio, const uint8_t pin_index)
 {
@@ -126,20 +127,19 @@ static inline void rvx_gpio_pin_clear(RvxGpio *gpio, const uint8_t pin_index)
 }
 
 /**
- * @brief Read the logic level of a GPIO pin.
+ * @brief Read one GPIO input or output.
  *
- * Returns the current logic level of the pin specified by `pin_index`. Both input and output pins
- * can be read.
+ * For inputs, the controller samples the external signal. For outputs, it reads the output latch.
  *
- * Example usage:
- * ```c
- * // Read the logic level of pin 0.
- * RvxGpioPinLevel pin0_level = rvx_gpio_pin_read(RVX_GPIO0, 0);
- * ```
+ * @param[in] gpio GPIO controller, such as `RVX_GPIO0`.
+ * @param[in] pin_index Zero-based pin number from 0 to 31.
+ * @return `RVX_GPIO_HIGH` or `RVX_GPIO_LOW`. Unimplemented pins and indices above 31 read as `RVX_GPIO_LOW`.
  *
- * @param gpio Base address of the GPIO controller register block.
- * @param pin_index GPIO pin index in the range 0 to 31.
- * @return The pin logic level as `RvxGpioPinLevel` (`RVX_GPIO_LOW` or `RVX_GPIO_HIGH`).
+ * @code
+ * RvxGpioPinLevel level = rvx_gpio_pin_read(RVX_GPIO0, 0);
+ * @endcode
+ *
+ * @see rvx_gpio_port_read, rvx_gpio_pin_direction
  */
 static inline RvxGpioPinLevel rvx_gpio_pin_read(RvxGpio *gpio, const uint8_t pin_index)
 {
@@ -150,23 +150,21 @@ static inline RvxGpioPinLevel rvx_gpio_pin_read(RvxGpio *gpio, const uint8_t pin
 }
 
 /**
- * @brief Drive a GPIO output pin to the specified logic level (low/high).
+ * @brief Drive one GPIO output to the selected logic level.
  *
- * If `pin_index` is configured as input, the internal output latch is updated but the pin logic level remains
- * unaffected.
+ * Only the selected latch changes. For an input, the new value takes effect
+ * on the pin when software enables the output.
  *
- * Valid values for `pin_level` are `RVX_GPIO_LOW` and `RVX_GPIO_HIGH`.
+ * @param[in] gpio GPIO controller, such as `RVX_GPIO0`.
+ * @param[in] pin_index Zero-based pin number from 0 to 31. Writes outside the configured GPIO width have no effect.
+ * @param[in] pin_level `RVX_GPIO_LOW` or `RVX_GPIO_HIGH`. Other values leave the latch unchanged.
  *
- * Example usage:
- * ```c
- * // Configure pin 0 as output and drive it to high logic level (boolean true)
+ * @code
  * rvx_gpio_pin_direction(RVX_GPIO0, 0, RVX_GPIO_OUTPUT);
  * rvx_gpio_pin_write(RVX_GPIO0, 0, RVX_GPIO_HIGH);
- * ```
+ * @endcode
  *
- * @param gpio Base address of the GPIO controller register block.
- * @param pin_index GPIO pin index in the range 0 to 31.
- * @param pin_level Desired logic level (`RVX_GPIO_HIGH` for boolean true or `RVX_GPIO_LOW` for boolean false).
+ * @see rvx_gpio_pin_direction, rvx_gpio_pin_read
  */
 static inline void rvx_gpio_pin_write(RvxGpio *gpio, const uint8_t pin_index, RvxGpioPinLevel pin_level)
 {
@@ -180,25 +178,19 @@ static inline void rvx_gpio_pin_write(RvxGpio *gpio, const uint8_t pin_index, Rv
 }
 
 /**
- * @brief Set the direction (input/output) of all GPIO pins simultaneously.
+ * @brief Set the direction of every GPIO pin in one write.
  *
- * The `direction_mask` parameter specifies the direction of each GPIO pin. Bit `n` in `direction_mask` corresponds to
- * GPIO pin `n`. Setting a bit to 1 configures the corresponding pin as an output, while setting it to 0 configures the
- * pin as an input. All pin directions are updated in a single register write.
+ * Bit `n` controls pin `n`. Hardware ignores bits above the configured GPIO width.
  *
- * Bits beyond the number of available GPIO pins are ignored. For example, if the GPIO module is configured to have 4
- * pins, any bits set in `direction_mask` beyond bit 3 will be ignored.
+ * @param[in] gpio GPIO controller, such as `RVX_GPIO0`.
+ * @param[in] direction_mask One bit per pin. One selects output and zero selects input.
  *
- * Example usage:
- * ```c
- * // Set pins 0 and 1 as inputs, and pins 2 and 3 as outputs.
- * rvx_gpio_port_direction(RVX_GPIO0, 0b1100);
- * ```
+ * @code
+ * // Example for a four-pin port.
+ * rvx_gpio_port_direction(RVX_GPIO0, 0x0CU);
+ * @endcode
  *
- * @note To set the direction of a single pin, use `rvx_gpio_pin_direction()` instead.
- *
- * @param gpio Base address of the GPIO controller register block.
- * @param direction_mask Bitmask specifying the direction of each pin: 0 for input, 1 for output.
+ * @see rvx_gpio_pin_direction, rvx_gpio_port_read
  */
 static inline void rvx_gpio_port_direction(RvxGpio *gpio, const uint32_t direction_mask)
 {
@@ -206,27 +198,21 @@ static inline void rvx_gpio_port_direction(RvxGpio *gpio, const uint32_t directi
 }
 
 /**
- * @brief Drive multiple GPIO output pins to high logic level (boolean true).
+ * @brief Set selected GPIO output latches high in one write.
  *
- * The `bitmask` parameter specifies which GPIO pins to drive high. Bit `n` in `bitmask` corresponds to GPIO pin `n`.
- * Setting a bit to 1 drives the corresponding pin to high logic level, while setting it to 0 leaves the pin unchanged.
+ * Bit `n` controls pin `n`. Hardware ignores bits above the configured GPIO width.
+ * Latch changes on inputs take effect when the pins become outputs.
  *
- * If pin `n` is not configured as an output, setting the corresponding bit in `bitmask` updates its internal output
- * latch, but the pin logic level remains unaffected.
+ * @param[in] gpio GPIO controller, such as `RVX_GPIO0`.
+ * @param[in] bitmask One bit per pin. One sets the latch and zero leaves it unchanged.
  *
- * Bits beyond the number of available GPIO pins are ignored. For example, if the GPIO module is configured to have 4
- * pins, any bits set in `bitmask` beyond bit 3 will be ignored.
+ * @code
+ * // Example for a four-pin port.
+ * rvx_gpio_port_direction(RVX_GPIO0, 0x0FU);
+ * rvx_gpio_port_set(RVX_GPIO0, 0x06U);
+ * @endcode
  *
- * Example usage:
- * ```c
- * // Set pins 1 and 2 to high logic level, leaving all other pins unchanged.
- * rvx_gpio_port_direction(RVX_GPIO0, 0b1110);
- * rvx_gpio_port_set(RVX_GPIO0, 0b0110);
- * ```
- *
- * @param gpio Base address of the GPIO controller register block.
- * @param bitmask Bitmask specifying which pins to set to high logic level: 1 = high logic level (boolean true), 0 =
- * leave unchanged.
+ * @see rvx_gpio_port_clear, rvx_gpio_port_read
  */
 static inline void rvx_gpio_port_set(RvxGpio *gpio, const uint32_t bitmask)
 {
@@ -234,27 +220,21 @@ static inline void rvx_gpio_port_set(RvxGpio *gpio, const uint32_t bitmask)
 }
 
 /**
- * @brief Drive multiple GPIO output pins to low logic level (boolean false).
+ * @brief Clear selected GPIO output latches in one write.
  *
- * The `bitmask` parameter specifies which GPIO pins to drive low. Bit `n` in `bitmask` corresponds to GPIO pin `n`.
- * Setting a bit to 1 drives the corresponding pin to low logic level, while setting it to 0 leaves the pin unchanged.
+ * Bit `n` controls pin `n`. Hardware ignores bits above the configured GPIO width.
+ * Latch changes on inputs take effect when the pins become outputs.
  *
- * If pin `n` is not configured as an output, setting the corresponding bit in `bitmask` updates its internal output
- * latch, but the pin logic level remains unaffected.
+ * @param[in] gpio GPIO controller, such as `RVX_GPIO0`.
+ * @param[in] bitmask One bit per pin. One clears the latch and zero leaves it unchanged.
  *
- * Bits beyond the number of available GPIO pins are ignored. For example, if the GPIO module is configured to have 4
- * pins, any bits set in `bitmask` beyond bit 3 will be ignored.
+ * @code
+ * // Example for a four-pin port.
+ * rvx_gpio_port_direction(RVX_GPIO0, 0x0FU);
+ * rvx_gpio_port_clear(RVX_GPIO0, 0x09U);
+ * @endcode
  *
- * Example usage:
- * ```c
- * // Set pins 0 and 3 to low logic level, leaving all other pins unchanged.
- * rvx_gpio_port_direction(RVX_GPIO0, 0b1101);
- * rvx_gpio_port_clear(RVX_GPIO0, 0b1001);
- * ```
- *
- * @param gpio Base address of the GPIO controller register block.
- * @param bitmask 32-bit bitmask specifying which pins to set to low logic level:
- *                1 = low logic level (boolean false), 0 = leave unchanged.
+ * @see rvx_gpio_port_set, rvx_gpio_port_read
  */
 static inline void rvx_gpio_port_clear(RvxGpio *gpio, const uint32_t bitmask)
 {
@@ -262,30 +242,19 @@ static inline void rvx_gpio_port_clear(RvxGpio *gpio, const uint32_t bitmask)
 }
 
 /**
- * @brief Read the logic levels of all GPIO pins simultaneously.
+ * @brief Read all GPIO levels in a single register access.
  *
- * The returned 32-bit value represents the logic levels of all GPIO pins. Bit `n` in the returned value corresponds to
- * GPIO pin `n`. A value of 1 indicates high logic level (boolean true), and a value of 0 indicates low logic level
- * (boolean false).
+ * Each input reports the external signal and each output reports its latch value.
  *
- * The higher bits beyond the number of available GPIO pins are padded with zeros. For example, if the GPIO module is
- * configured to have 4 pins, bits 4 to 31 in the returned value will be zero.
+ * @param[in] gpio GPIO controller, such as `RVX_GPIO0`.
+ * @return Bit `n` is one for a high level on pin `n` and zero for low. Unimplemented pins read as zero.
  *
- * Example usage:
- * ```c
- * // Read the logic levels of all pins simultaneously.
- * uint32_t pin_values = rvx_gpio_port_read(RVX_GPIO0);
+ * @code
+ * uint32_t levels = rvx_gpio_port_read(RVX_GPIO0);
+ * bool pin0_high = (levels & 1U) != 0U;
+ * @endcode
  *
- * // Extract individual pin values.
- * RvxGpioPinLevel pin0_level = (pin_values >> 0) & 1;
- * RvxGpioPinLevel pin1_level = (pin_values >> 1) & 1;
- * RvxGpioPinLevel pin2_level = (pin_values >> 2) & 1;
- * RvxGpioPinLevel pin3_level = (pin_values >> 3) & 1;
- * ```
- *
- * @param gpio Base address of the GPIO controller register block.
- * @return 32-bit value representing the logic levels of all GPIO pins. Only lower bits corresponding to implemented
- * pins are valid; higher bits are zero-padded.
+ * @see rvx_gpio_pin_read, rvx_gpio_port_direction
  */
 static inline uint32_t rvx_gpio_port_read(RvxGpio *gpio)
 {
@@ -293,28 +262,21 @@ static inline uint32_t rvx_gpio_port_read(RvxGpio *gpio)
 }
 
 /**
- * @brief Drive GPIO output pins to the specified logic levels (low/high).
+ * @brief Replace all GPIO output latch values in one write.
  *
- * The `level_mask` parameter specifies the desired logic levels for the GPIO output pins. Bit `n` in `level_mask`
- * corresponds to GPIO pin `n`. A value of 1 sets an output pin to high logic level (boolean true), and a value of 0
- * sets it to low logic level (boolean false).
+ * Bit `n` controls pin `n`. Hardware ignores bits above the configured GPIO width.
+ * Latch changes on inputs take effect when the pins become outputs.
  *
- * If pin `n` is configured as an input, setting its corresponding bit in `level_mask` updates its internal output
- * latch, but does not affect the actual pin logic level.
+ * @param[in] gpio GPIO controller, such as `RVX_GPIO0`.
+ * @param[in] level_mask One bit per pin. One selects high and zero selects low.
  *
- * Bits beyond the number of available GPIO pins are ignored. For example, if the GPIO module is configured to have 4
- * pins, only the lower 4 bits of `level_mask` are considered; higher bits are ignored.
+ * @code
+ * // Example for a four-pin port.
+ * rvx_gpio_port_direction(RVX_GPIO0, 0x0FU);
+ * rvx_gpio_port_write(RVX_GPIO0, 0x05U);
+ * @endcode
  *
- * Example usage:
- * ```c
- * // Set GPIO pins 0 and 2 to high, and pins 1 and 3 to low.
- * rvx_gpio_port_direction(RVX_GPIO0, 0b1111);
- * rvx_gpio_port_write(RVX_GPIO0, 0b0101);
- * ```
- *
- * @param gpio Base address of the GPIO controller register block.
- * @param level_mask Bitmask specifying the logic level for each pin: 1 = high logic level (boolean true), 0 = low
- *                   logic level (boolean false).
+ * @see rvx_gpio_pin_write, rvx_gpio_port_read
  */
 static inline void rvx_gpio_port_write(RvxGpio *gpio, const uint32_t level_mask)
 {

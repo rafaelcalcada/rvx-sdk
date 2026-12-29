@@ -50,27 +50,20 @@ typedef struct RVX_ALIGNED RvxI2c
 } RvxI2c;
 
 /**
- * @brief Set the clock divider for the I2C controller, which determines the I2C clock pin frequency.
+ * @brief Set the I2C clock divider directly.
  *
- * The `clock_divider` value must be an even integer between 2 and 65534 (inclusive). Values outside this range or odd
- * values will be ignored without error, leaving the I2C clock unchanged.
+ * The nominal bus frequency equals the system clock frequency divided by `clock_divider`.
  *
- * The I2C clock frequency will be equal to the RVX clock frequency divided by the clock divider.
+ * @param[in] i2c I2C controller, such as `RVX_I2C0`.
+ * @param[in] clock_divider Even divisor from 2 to 65534. Odd or out-of-range values leave the divider unchanged.
+ * @pre Configure the clock while the bus is idle.
  *
- * `i2c_clock_frequency = rvx_clock_frequency / clock_divider`
+ * @code
+ * // 100 kHz with a 12 MHz system clock.
+ * rvx_i2c_set_clock_divider(RVX_I2C0, 120U);
+ * @endcode
  *
- * Example usage:
- * ```c
- * // RVX initialization (adjust the clock frequency as needed)
- * const RvxSetup rvx_setup = {.clock_frequency = 12000000U, .trap_handler = RVX_DEFAULT_TRAP_HANDLER};
- * rvx_init(&rvx_setup);
- *
- * // Set the I2C clock divider to configure the I2C clock frequency to 100 kHz (12000000 / 120 = 100000).
- * rvx_i2c_set_clock_divider(RVX_I2C0, 120);
- * ```
- *
- * @param i2c Base address of the I2C controller register block.
- * @param clock_divider Even integer between 2 and 65534 specifying the clock divider.
+ * @see rvx_i2c_set_frequency
  */
 static inline void rvx_i2c_set_clock_divider(RvxI2c *i2c, uint16_t clock_divider)
 {
@@ -80,31 +73,24 @@ static inline void rvx_i2c_set_clock_divider(RvxI2c *i2c, uint16_t clock_divider
 }
 
 /**
- * @brief Set the I2C clock frequency to the achievable frequency closest to the requested frequency.
+ * @brief Set the I2C clock to the closest available frequency.
  *
- * This function calculates the clock divider value needed to achieve the requested frequency as closely as possible
- * and sets it in the I2C controller. Because the I2C controller uses an even integer clock divider between 2 and
- * 65534, only frequencies equal to the RVX clock frequency divided by one of these values can be achieved exactly.
- * If a valid requested frequency is outside the achievable range, the nearest achievable frequency is selected.
+ * The SDK selects an even divider from 2 to 65534. Requests below the minimum
+ * frequency select 65534. Divide the system clock frequency by the returned
+ * divider to get the nominal bus frequency.
  *
- * RVX must be initialized by calling `rvx_init()` before using this function, so that the RVX clock frequency is known.
+ * @param[in] i2c I2C controller, such as `RVX_I2C0`.
+ * @param[in] requested_frequency Desired frequency in Hz, from 1 to half the system clock frequency.
+ * @return The selected divider, or zero if the clock frequency is unset or the request is out of range.
+ * An invalid request leaves the previous divider unchanged.
+ * @pre Call rvx_init() with the system clock frequency first. Configure the bus while idle in machine mode.
+ * @note The selected frequency can exceed the request. Check the target device's clock limit.
  *
- * The value of `requested_frequency` must be greater than 0 and no greater than half the RVX clock frequency.
- * Frequencies below the minimum achievable frequency are set to the minimum achievable frequency. Invalid values are
- * ignored without error and leave the I2C clock frequency unchanged.
+ * @code
+ * uint16_t divider = rvx_i2c_set_frequency(RVX_I2C0, 100000U);
+ * @endcode
  *
- * @return The selected clock divider, or `0` if the requested frequency is invalid or RVX is not initialized. The
- *         returned value can be used to calculate the actual I2C frequency using `rvx_clock_frequency / returned_value`.
- *
- * Example usage:
- * ```c
- * // Configure I2C0 to 100 kHz or as close as possible to this frequency.
- * rvx_i2c_set_frequency(RVX_I2C0, 100000U);
- * ```
- *
- * @param i2c Base address of the I2C controller register block.
- * @param requested_frequency Requested I2C clock frequency in Hz (greater than 0 and no greater than half the RVX
- *                            clock frequency).
+ * @see rvx_i2c_set_clock_divider, rvx_get_clock_frequency
  */
 static inline uint16_t rvx_i2c_set_frequency(RvxI2c *i2c, uint32_t requested_frequency)
 {
@@ -139,111 +125,10 @@ static inline uint16_t rvx_i2c_set_frequency(RvxI2c *i2c, uint32_t requested_fre
   return selected_divider;
 }
 
-/**
- * @brief Write data to an I2C peripheral device.
- *
- * This function initiates an I2C write transaction to the specified peripheral device, sending the provided data
- * buffer over the I2C bus.
- *
- * This function is blocking: it waits for the I2C controller to complete each operation and the full transaction before
- * returning. The controller is polled without a timeout.
- *
- * If the bus is busy, the function will return `false` without attempting the transaction.
- *
- * If the peripheral address is not acknowledged by the target device, or if any byte in the data buffer is not
- * acknowledged during transmission, the function will return `false` and will ensure that a STOP condition is sent to
- * release the bus.
- *
- * Example usage:
- * ```c
- * // Example data buffer to send
- * uint8_t tx_buffer[] = {0x01, 0x02, 0x03};
- *
- * // 7-bit address of the target I2C peripheral device
- * uint8_t target_address = 0x52;
- *
- * // Send the data buffer.
- * bool success = rvx_i2c_write(RVX_I2C0, target_address, tx_buffer, sizeof(tx_buffer));
- * ```
- *
- * @param i2c Base address of the I2C controller register block.
- * @param target_address 7-bit I2C address of the target device (without the R/W bit).
- * @param tx_buffer Pointer to the data buffer to be sent.
- * @param tx_length Number of bytes to be sent from the data buffer.
- * @return true if the write operation was successful, false otherwise.
- */
 bool rvx_i2c_write(RvxI2c *i2c, uint8_t target_address, const uint8_t *tx_buffer, size_t tx_length);
 
-/**
- * @brief Read data from an I2C peripheral device.
- *
- * This function initiates an I2C read transaction from the specified peripheral device, receiving data into the
- * provided buffer over the I2C bus.
- *
- * This function is blocking: it waits for the I2C controller to complete each operation and the full transaction before
- * returning. The controller is polled without a timeout.
- *
- * If the bus is busy, the function will return `false` without attempting the transaction.
- *
- * If the peripheral address is not acknowledged by the target device, the function will return `false` and will ensure
- * that a STOP condition is sent to release the bus.
- *
- * Example usage:
- * ```c
- * // Buffer to store received data
- * uint8_t rx_buffer[3];
- *
- * // 7-bit address of the target I2C peripheral device
- * uint8_t target_address = 0x52;
- *
- * // Read data into the buffer.
- * bool success = rvx_i2c_read(RVX_I2C0, target_address, rx_buffer, sizeof(rx_buffer));
- * ```
- *
- * @param i2c Base address of the I2C controller register block.
- * @param target_address 7-bit I2C address of the target device (without the R/W bit).
- * @param rx_buffer Pointer to the buffer where received data will be stored.
- * @param rx_length Number of bytes to be read into the buffer.
- * @return true if the read operation was successful, false otherwise.
- */
 bool rvx_i2c_read(RvxI2c *i2c, uint8_t target_address, uint8_t *rx_buffer, size_t rx_length);
 
-/**
- * @brief Perform a combined I2C write followed by a read operation.
- *
- * This function initiates an I2C write transaction to the specified peripheral device, followed by a repeated start
- * condition and an I2C read transaction. The write data is sent first, and then the read data is received into the
- * provided buffer.
- *
- * This function is blocking: it waits for the I2C controller to complete each operation and the full transaction before
- * returning. The controller is polled without a timeout.
- *
- * If the bus is busy, the function will return `false` without attempting the transaction.
- *
- * If the peripheral address is not acknowledged by the target device during either the write or read phase, the
- * function will return `false` and will ensure that a STOP condition is sent to release the bus.
- *
- * Example usage:
- * ```c
- * // Data buffers
- * uint8_t tx_buffer[] = {0x01}; // Data to write
- * uint8_t rx_buffer[6]; // Buffer to store received data
- *
- * // 7-bit address of the target I2C peripheral device
- * uint8_t target_address = 0x52;
- *
- * // Perform a write-read transaction: write 1 byte from tx_buffer, then read 6 bytes into rx_buffer.
- * bool success = rvx_i2c_write_read(RVX_I2C0, target_address, tx_buffer, 1, rx_buffer, 6);
- * ```
- *
- * @param i2c Base address of the I2C controller register block.
- * @param target_address 7-bit I2C address of the target device (without the R/W bit).
- * @param tx_buffer Pointer to the data buffer to be sent.
- * @param tx_length Number of bytes to be sent from the `tx_buffer`.
- * @param rx_buffer Pointer to the buffer where received data will be stored.
- * @param rx_length Number of bytes to be read into the `rx_buffer`.
- * @return true if the write-read operation was successful, false otherwise.
- */
 bool rvx_i2c_write_read(RvxI2c *i2c, uint8_t target_address, const uint8_t *tx_buffer, size_t tx_length,
                         uint8_t *rx_buffer, size_t rx_length);
 

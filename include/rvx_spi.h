@@ -46,24 +46,20 @@ typedef struct RVX_ALIGNED RvxSpi
 } RvxSpi;
 
 /**
- * @brief Set the mode for the SPI controller.
+ * @brief Select the SPI clock polarity and phase.
  *
- * The following modes are supported, defined by the `RvxSpiMode` enum:
- * - `RVX_SPI_MODE_0` (CPOL = 0, CPHA = 0)
- * - `RVX_SPI_MODE_1` (CPOL = 0, CPHA = 1)
- * - `RVX_SPI_MODE_2` (CPOL = 1, CPHA = 0)
- * - `RVX_SPI_MODE_3` (CPOL = 1, CPHA = 1)
+ * The mode number encodes CPOL in bit 1 and CPHA in bit 0. Mode 0 is the reset default.
  *
- * Example usage:
- * ```c
- * // Set SPI0 to mode 1 (CPOL = 0, CPHA = 1).
+ * @param[in] spi SPI controller, such as `RVX_SPI0`.
+ * @param[in] spi_mode Device clock mode, from `RVX_SPI_MODE_0` through `RVX_SPI_MODE_3`.
+ * @pre Change the mode while idle with the target deselected.
+ *
+ * @code
+ * // CPOL = 0, CPHA = 1.
  * rvx_spi_set_mode(RVX_SPI0, RVX_SPI_MODE_1);
- * ```
+ * @endcode
  *
- * @note After reset, the SPI controller is in mode 0 (CPOL = 0, CPHA = 0) by default.
- *
- * @param spi Base address of the SPI controller register block.
- * @param spi_mode Desired mode as `RvxSpiMode`.
+ * @see rvx_spi_set_frequency, rvx_spi_assert_cs
  */
 static inline void rvx_spi_set_mode(RvxSpi *spi, RvxSpiMode spi_mode)
 {
@@ -71,27 +67,20 @@ static inline void rvx_spi_set_mode(RvxSpi *spi, RvxSpiMode spi_mode)
 }
 
 /**
- * @brief Set the clock divider for the SPI controller, which determines the SPI clock pin frequency.
+ * @brief Set the SPI clock divider directly.
  *
- * The `clock_divider` value must be an even integer between 2 and 65534 (inclusive). Values outside this range or odd
- * values will be ignored without error, leaving the SPI clock unchanged.
+ * The nominal bus frequency equals the system clock frequency divided by `clock_divider`.
  *
- * The SPI clock frequency will be equal to the RVX clock frequency divided by the `clock_divider` value:
+ * @param[in] spi SPI controller, such as `RVX_SPI0`.
+ * @param[in] clock_divider Even divisor from 2 to 65534. Odd or out-of-range values leave the divider unchanged.
+ * @pre Configure the clock while the bus is idle.
  *
- * `spi_clock = rvx_clock_frequency / clock_divider`
+ * @code
+ * // 1 MHz with a 12 MHz system clock.
+ * rvx_spi_set_clock_divider(RVX_SPI0, 12U);
+ * @endcode
  *
- * Example usage:
- * ```c
- * // RVX initialization (adjust the clock frequency as needed)
- * const RvxSetup rvx_setup = {.clock_frequency = 12000000U, .trap_handler = RVX_DEFAULT_TRAP_HANDLER};
- * rvx_init(&rvx_setup);
- *
- * // Set the clock divider to adjust the SPI clock frequency to 1 MHz (12000000 / 12 = 1000000).
- * rvx_spi_set_clock_divider(RVX_SPI0, 12);
- * ```
- *
- * @param spi Base address of the SPI controller register block.
- * @param clock_divider Even integer between 2 and 65534 specifying the clock divider.
+ * @see rvx_spi_set_frequency
  */
 static inline void rvx_spi_set_clock_divider(RvxSpi *spi, uint16_t clock_divider)
 {
@@ -101,30 +90,24 @@ static inline void rvx_spi_set_clock_divider(RvxSpi *spi, uint16_t clock_divider
 }
 
 /**
- * @brief Set the SPI clock frequency to the achievable frequency closest to the requested frequency.
+ * @brief Set the SPI clock to the closest available frequency.
  *
- * This function calculates the clock divider value needed to achieve the requested frequency as closely as possible
- * and sets it in the SPI controller. Because the SPI controller uses an even integer clock divider between 2 and
- * 65534, only frequencies equal to the RVX clock frequency divided by one of these values can be achieved exactly.
- * When the requested frequency cannot be achieved exactly, the closest achievable frequency is selected.
+ * The SDK selects an even divider from 2 to 65534. Requests below the minimum
+ * frequency select 65534. Divide the system clock frequency by the returned
+ * divider to get the nominal bus frequency.
  *
- * RVX must be initialized by calling `rvx_init()` before using this function, so that the RVX clock frequency is known.
+ * @param[in] spi SPI controller, such as `RVX_SPI0`.
+ * @param[in] requested_frequency Desired frequency in Hz, from 1 to half the system clock frequency.
+ * @return The selected divider, or zero if the clock frequency is unset or the request is out of range.
+ * An invalid request leaves the previous divider unchanged.
+ * @pre Call rvx_init() with the system clock frequency first. Configure the bus while idle in machine mode.
+ * @note The selected frequency can exceed the request. Check the target device's clock limit.
  *
- * The value of `requested_frequency` must be between `rvx_clock_frequency/65534` and `rvx_clock_frequency/2`,
- * inclusive. Invalid values are ignored without error and leave the SPI clock frequency unchanged.
+ * @code
+ * uint16_t divider = rvx_spi_set_frequency(RVX_SPI0, 1000000U);
+ * @endcode
  *
- * @return The calculated clock divider, or `0` if the requested frequency is invalid or RVX is not initialized. The
- * returned value can be used to calculate the actual SPI frequency using `rvx_clock_frequency / returned_value`.
- *
- * Example usage:
- * ```c
- * // Configure SPI0 to 1 MHz or as close as possible to this frequency.
- * rvx_spi_set_frequency(RVX_SPI0, 1000000U);
- * ```
- *
- * @param spi Base address of the SPI controller register block.
- * @param requested_frequency Requested SPI clock frequency in Hz (between `rvx_clock_frequency/65534` and
- * `rvx_clock_frequency/2`, inclusive).
+ * @see rvx_spi_set_clock_divider, rvx_get_clock_frequency
  */
 static inline uint16_t rvx_spi_set_frequency(RvxSpi *spi, uint32_t requested_frequency)
 {
@@ -158,18 +141,19 @@ static inline uint16_t rvx_spi_set_frequency(RvxSpi *spi, uint32_t requested_fre
 }
 
 /**
- * @brief Return `true` if the SPI controller is ready for a new transfer, or `false` otherwise.
+ * @brief Check whether the SPI controller can start a transfer.
  *
- * Example usage:
+ * @param[in] spi SPI controller, such as `RVX_SPI0`.
+ * @return `true` when idle, or `false` while a transfer is starting or in progress.
  *
- * ```c
- * // Wait until SPI0 is ready for a new transfer, then send a byte.
- * while (!rvx_spi_ready(RVX_SPI0));
- * rvx_spi_write(RVX_SPI0, 0x55);
- * ```
+ * @code
+ * // With the device selected, wait for the previous byte to finish.
+ * while (!rvx_spi_ready(RVX_SPI0))
+ *   ;
+ * rvx_spi_write(RVX_SPI0, 0x55U);
+ * @endcode
  *
- * @param spi Base address of the SPI controller register block.
- * @return `true` if the SPI controller is ready for a new transfer, `false` otherwise.
+ * @see rvx_spi_write, rvx_spi_read
  */
 static inline bool rvx_spi_ready(RvxSpi *spi)
 {
@@ -177,12 +161,20 @@ static inline bool rvx_spi_ready(RvxSpi *spi)
 }
 
 /**
- * @brief Assert the chip select (CS) pin controlled by the SPI controller.
+ * @brief Drive the SPI controller's active-low chip select line low.
  *
- * @note To communicate with multiple SPI peripherals on the same bus, use additional GPIO pins as software-controlled
- * CS lines.
+ * The line stays low across transfers until software deasserts it.
  *
- * @param spi Base address of the SPI controller register block.
+ * @param[in] spi SPI controller, such as `RVX_SPI0`.
+ * @note Use GPIO outputs for additional devices on the bus. Select only one device at a time.
+ *
+ * @code
+ * rvx_spi_assert_cs(RVX_SPI0);
+ * uint8_t data = rvx_spi_transfer(RVX_SPI0, 0xAB);
+ * rvx_spi_deassert_cs(RVX_SPI0);
+ * @endcode
+ *
+ * @see rvx_spi_deassert_cs, rvx_spi_transfer
  */
 static inline void rvx_spi_assert_cs(RvxSpi *spi)
 {
@@ -190,12 +182,18 @@ static inline void rvx_spi_assert_cs(RvxSpi *spi)
 }
 
 /**
- * @brief Deassert the chip select (CS) pin controlled by the SPI controller.
+ * @brief Drive the SPI controller's active-low chip select line high.
  *
- * @note To communicate with multiple SPI peripherals on the same bus, use additional GPIO pins as software-controlled
- * CS lines.
+ * @param[in] spi SPI controller, such as `RVX_SPI0`.
+ * @pre Wait for the last transfer to finish. This call changes the line immediately.
  *
- * @param spi Base address of the SPI controller register block.
+ * @code
+ * while (!rvx_spi_ready(RVX_SPI0))
+ *   ;
+ * rvx_spi_deassert_cs(RVX_SPI0);
+ * @endcode
+ *
+ * @see rvx_spi_assert_cs, rvx_spi_ready
  */
 static inline void rvx_spi_deassert_cs(RvxSpi *spi)
 {
@@ -203,24 +201,21 @@ static inline void rvx_spi_deassert_cs(RvxSpi *spi)
 }
 
 /**
- * @brief Read the byte received during the most recently completed SPI transfer.
+ * @brief Read the SPI receive register without starting a transfer.
  *
- * To check that a transfer has completed before calling this function, use `rvx_spi_ready()`.
+ * The call returns immediately and leaves the register intact.
  *
- * If this function is called before any data has been received, `0x00` is returned.
+ * @param[in] spi SPI controller, such as `RVX_SPI0`.
+ * @return The last byte received when idle, or zero after reset before the first transfer.
+ * @warning The register shifts during a transfer. Wait for rvx_spi_ready() before reading it.
  *
- * This function is non-blocking and the read is non-destructive (does not remove the byte from the buffer).
- *
- * Example usage:
- *
- * ```c
- * // Wait for SPI0 to finish a transfer, then read the received byte.
- * while (!rvx_spi_ready(RVX_SPI0));
+ * @code
+ * while (!rvx_spi_ready(RVX_SPI0))
+ *   ;
  * uint8_t rx_data = rvx_spi_read(RVX_SPI0);
- * ```
+ * @endcode
  *
- * @param spi Base address of the SPI controller register block.
- * @return The byte received during the most recently completed SPI transfer.
+ * @see rvx_spi_write, rvx_spi_transfer
  */
 static inline uint8_t rvx_spi_read(RvxSpi *spi)
 {
@@ -228,26 +223,24 @@ static inline uint8_t rvx_spi_read(RvxSpi *spi)
 }
 
 /**
- * @brief Transmit a byte over SPI.
+ * @brief Start a full-duplex SPI byte transfer and return immediately.
  *
- * To check if the SPI controller is ready before calling this function, use `rvx_spi_ready()`.
+ * @param[in] spi SPI controller, such as `RVX_SPI0`.
+ * @param[in] tx_data Byte to send, most significant bit first.
+ * @pre Select the device and wait for rvx_spi_ready(). The controller has no transmit queue.
+ * @post Wait for completion before reading the received byte or releasing chip select.
  *
- * This function is non-blocking.
- *
- * If this function is called before the SPI controller is ready to transmit, the byte is discarded.
- *
- * An SPI peripheral device must be selected before calling this function by asserting its chip select (CS) line.
- *
- * Example usage:
- *
- * ```c
- * // Wait for SPI0 to be ready before transmitting, then send the byte.
- * while (!rvx_spi_ready(RVX_SPI0));
+ * @code
+ * rvx_spi_assert_cs(RVX_SPI0);
+ * while (!rvx_spi_ready(RVX_SPI0))
+ *   ;
  * rvx_spi_write(RVX_SPI0, 0x9F);
- * ```
+ * while (!rvx_spi_ready(RVX_SPI0))
+ *   ;
+ * rvx_spi_deassert_cs(RVX_SPI0);
+ * @endcode
  *
- * @param spi Base address of the SPI controller register block.
- * @param tx_data Byte to transmit.
+ * @see rvx_spi_read, rvx_spi_transfer
  */
 static inline void rvx_spi_write(RvxSpi *spi, const uint8_t tx_data)
 {
@@ -255,38 +248,29 @@ static inline void rvx_spi_write(RvxSpi *spi, const uint8_t tx_data)
 }
 
 /**
- * @brief Perform a full-duplex SPI transfer.
+ * @brief Send and receive one SPI byte simultaneously.
  *
- * This function waits for any ongoing transfer to finish, transmits `tx_data` to an SPI peripheral while
- * simultaneously receiving a byte, and waits for the new transfer to complete before returning the received byte.
+ * The call waits for any previous transfer, starts a new one and polls without
+ * a timeout until it finishes. Chip select remains under software control.
  *
- * An SPI peripheral device must be selected prior to calling this function by asserting its chip select
- * (CS) line. The return value is undefined if no SPI peripheral is selected.
+ * @param[in] spi SPI controller, such as `RVX_SPI0`.
+ * @param[in] tx_data Byte to send, most significant bit first.
+ * @return The byte sampled on MISO during this transfer.
+ * @pre Configure the clock and mode, then select the device.
  *
- * Example usage:
- * ```c
- * // RVX initialization (adjust the clock frequency as needed)
- * const RvxSetup rvx_setup = {.clock_frequency = 12000000U, .trap_handler = RVX_DEFAULT_TRAP_HANDLER};
- * rvx_init(&rvx_setup);
- *
- * // Configure the SPI clock frequency to 1 MHz or as close as possible.
+ * @code
+ * // Read the first identification byte from an SPI flash device.
+ * const RvxSetup setup = {.clock_frequency = 12000000U};
+ * rvx_init(&setup);
+ * rvx_spi_set_mode(RVX_SPI0, RVX_SPI_MODE_0);
  * rvx_spi_set_frequency(RVX_SPI0, 1000000U);
- *
- * // Transmit 0xAB to a subordinate device connected to the CS line controlled
- * // by the SPI controller and receive a byte simultaneously.
  * rvx_spi_assert_cs(RVX_SPI0);
- * uint8_t received_1 = rvx_spi_transfer(RVX_SPI0, 0xAB);
+ * rvx_spi_transfer(RVX_SPI0, 0x9F);
+ * uint8_t manufacturer = rvx_spi_transfer(RVX_SPI0, 0x00);
  * rvx_spi_deassert_cs(RVX_SPI0);
+ * @endcode
  *
- * // Transmit 0xCD to another subordinate device using a GPIO-controlled CS line.
- * rvx_gpio_pin_write(RVX_GPIO0, 0, RVX_GPIO_LOW); // Assert GPIO-controlled CS line for the second device.
- * uint8_t received_2 = rvx_spi_transfer(RVX_SPI0, 0xCD);
- * rvx_gpio_pin_write(RVX_GPIO0, 0, RVX_GPIO_HIGH); // Deassert GPIO-controlled CS line for the second device.
- * ```
- *
- * @param spi Base address of the SPI controller register block.
- * @param tx_data Byte to be transmitted.
- * @return The byte received from the SPI peripheral during the transfer.
+ * @see rvx_spi_assert_cs, rvx_spi_deassert_cs, rvx_spi_write
  */
 static inline uint8_t rvx_spi_transfer(RvxSpi *spi, const uint8_t tx_data)
 {

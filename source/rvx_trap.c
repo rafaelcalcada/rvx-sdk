@@ -19,6 +19,25 @@ __attribute__((weak)) void rvx_interrupt_handler(uint32_t interrupt_cause)
     ;
 }
 
+/**
+ * @brief Dispatch a machine trap to the application's interrupt or exception handler.
+ *
+ * The default trap entry reads `mcause` and passes its full value to
+ * `rvx_interrupt_handler` for interrupts or `rvx_exception_handler` for exceptions.
+ * Override the weak handlers to service the cause before returning. Each default
+ * handler attempts to print an error on UART0 and then loops forever.
+ * If the baud divider is zero, the print call itself waits indefinitely.
+ *
+ * @warning Install this entry through `RVX_DEFAULT_TRAP_HANDLER`. Only the processor
+ * should enter it on a trap. A normal C call cannot supply the required trap state.
+ *
+ * @code
+ * const RvxSetup setup = {.trap_handler = RVX_DEFAULT_TRAP_HANDLER};
+ * rvx_init(&setup);
+ * @endcode
+ *
+ * @see rvx_init, rvx_interrupt_enable_m
+ */
 __attribute__((weak, interrupt("machine"), aligned(4))) void rvx_trap_handler(void)
 {
   uint32_t mcause;
